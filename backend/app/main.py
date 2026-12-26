@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
@@ -39,6 +39,20 @@ def create_app() -> FastAPI:
     app.include_router(review.router)
     app.include_router(export.router)
     app.include_router(webhooks.router)
+
+    @app.get("/", tags=["health"])
+    def root():
+        return {
+            "service": "DocChase AI API",
+            "version": "1.0.0",
+            "status": "ok",
+            "health": "/health",
+            "docs": "/docs",
+        }
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    def favicon():
+        return Response(status_code=204)
 
     @app.get("/health", tags=["health"])
     def health_check():
