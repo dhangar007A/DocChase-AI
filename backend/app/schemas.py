@@ -225,3 +225,20 @@ class VerifyInvoiceRequest(BaseModel):
     sgst: Decimal = Decimal("0.00")
     igst: Decimal = Decimal("0.00")
     grand_total: Decimal = Decimal("0.00")
+
+
+# ---------- Monthly Chase ----------
+
+class ChaseTriggerRequest(BaseModel):
+    filing_month: str
+    reminder_day: Literal[1, 5, 8] = 1
+    client_ids: list[str] = Field(default_factory=list)
+
+
+class ChaseTriggerResponse(BaseModel):
+    filing_month: str
+    reminder_day: int
+    sent_count: int
+    skipped_uploaded: int
+    skipped_already_chased: int
+    sent_client_ids: list[str]

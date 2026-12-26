@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import get_settings
 from app.database import Base, engine
-from app.routes import auth, clients, export, intake, review
+from app.routes import auth, clients, export, intake, review, webhooks
 
 
 @asynccontextmanager
@@ -38,6 +38,7 @@ def create_app() -> FastAPI:
     app.include_router(intake.router)
     app.include_router(review.router)
     app.include_router(export.router)
+    app.include_router(webhooks.router)
 
     @app.get("/health", tags=["health"])
     def health_check():
