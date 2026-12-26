@@ -66,50 +66,54 @@ services:
       - key: CORS_ORIGINS
         sync: false # Set to https://docchase-web.onrender.com (and custom domain)
 
-  # Celery Async Worker (processes WhatsApp media & Gemini extraction)
-  - type: worker
-    name: docchase-worker
-    runtime: docker
-    region: singapore
-    plan: starter
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
-    dockerCommand: celery -A app.workers.celery_app worker --loglevel=info --concurrency=2
-    envVars:
-      - key: ENV
-        value: production
-      - key: DATABASE_URL
-        fromDatabase:
-          name: docchase-db
-          property: connectionString
-      - key: REDIS_URL
-        fromService:
-          type: keyvalue
-          name: docchase-redis
-          property: connectionString
-      - key: SECRET_KEY
-        fromService:
-          type: web
-          name: docchase-api
-          envVarKey: SECRET_KEY
-      - key: ENCRYPTION_KEY
-        sync: false
-      - key: MOCK_EXTRACTION
-        value: "true"
-      - key: STORAGE_BACKEND
-        value: local
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: GEMINI_MODEL
-        value: gemini-2.5-flash
-      - key: R2_ENDPOINT_URL
-        sync: false
-      - key: R2_ACCESS_KEY_ID
-        sync: false
-      - key: R2_SECRET_ACCESS_KEY
-        sync: false
-      - key: R2_BUCKET_NAME
-        value: docchase-invoices
+  # NOTE: Background Workers require a paid Render plan (Starter \$7/mo+).
+  # On the Render Free Tier, keep this commented out: Magic Link uploads
+  # process inline inside docchase-api, and monthly chase reminders can be
+  # triggered directly from the Dashboard "Chase Pending Clients" button.
+  #
+  # - type: worker
+  #   name: docchase-worker
+  #   runtime: docker
+  #   region: singapore
+  #   plan: starter
+  #   dockerfilePath: ./backend/Dockerfile
+  #   dockerContext: ./backend
+  #   dockerCommand: celery -A app.workers.celery_app worker --loglevel=info --concurrency=2
+  #   envVars:
+  #     - key: ENV
+  #       value: production
+  #     - key: DATABASE_URL
+  #       fromDatabase:
+  #         name: docchase-db
+  #         property: connectionString
+  #     - key: REDIS_URL
+  #       fromService:
+  #         type: keyvalue
+  #         name: docchase-redis
+  #         property: connectionString
+  #     - key: SECRET_KEY
+  #       fromService:
+  #         type: web
+  #         name: docchase-api
+  #         envVarKey: SECRET_KEY
+  #     - key: ENCRYPTION_KEY
+  #       sync: false
+  #     - key: MOCK_EXTRACTION
+  #       value: "true"
+  #     - key: STORAGE_BACKEND
+  #       value: local
+  #     - key: GEMINI_API_KEY
+  #       sync: false
+  #     - key: GEMINI_MODEL
+  #       value: gemini-2.5-flash
+  #     - key: R2_ENDPOINT_URL
+  #       sync: false
+  #     - key: R2_ACCESS_KEY_ID
+  #       sync: false
+  #     - key: R2_SECRET_ACCESS_KEY
+  #       sync: false
+  #     - key: R2_BUCKET_NAME
+  #       value: docchase-invoices
 
   # React + Vite Frontend Static Site
   - type: web

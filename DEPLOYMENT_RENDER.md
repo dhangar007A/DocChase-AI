@@ -2,15 +2,22 @@
 
 This repository includes a ready-to-deploy **Render Blueprint** ([render.yaml](render.yaml)) in the `singapore` region (lowest latency for Indian CA firms).
 
-## Architecture on Render
+## Architecture on Render (Free Tier)
 
-| Service | Type | Purpose |
-| :--- | :--- | :--- |
-| `docchase-db` | PostgreSQL | Primary multi-tenant database (auto-migrated via `alembic upgrade head`). |
-| `docchase-redis` | Key Value (Redis) | Celery broker & result backend. |
-| `docchase-api` | Web Service (Docker) | FastAPI REST API + Meta WhatsApp webhook (`/health` healthcheck). |
-| `docchase-worker` | Background Worker (Docker) | Celery worker for async WhatsApp media download & Gemini Flash extraction. |
-| `docchase-web` | Static Site | React 18 + Vite + Tailwind frontend (SPA fallback rewrite to `/index.html`). |
+| Service | Type | Plan | Purpose |
+| :--- | :--- | :--- | :--- |
+| `docchase-db` | PostgreSQL | Free | Primary multi-tenant database (auto-migrated via `alembic upgrade head`). |
+| `docchase-redis` | Key Value (Redis) | Free | Optional broker/cache (ready for when you upgrade to a paid worker). |
+| `docchase-api` | Web Service (Docker) | Free | FastAPI REST API + inline Magic Upload extraction + `/health` check. |
+| `docchase-web` | Static Site | Free | React 18 + Vite + Tailwind frontend (SPA fallback rewrite to `/index.html`). |
+
+> **Why is `docchase-worker` commented out in `render.yaml`?**
+> Render does not offer Background Workers on the Free tier. Your **Magic Link uploads already process inline** inside `docchase-api`, and **monthly reminders** can be sent with one click using the Dashboard's **Chase Pending Clients** button. When you're ready to scale WhatsApp automation 24/7, uncomment `docchase-worker` in `render.yaml` (Starter \$7/mo).
+
+### Free-Tier Limits to Know
+- **API Cold Starts:** `docchase-api` sleeps after 15 minutes of inactivity. The first request after sleep takes ~30–60 seconds to wake up.
+- **Postgres Expiry:** Render's Free PostgreSQL database expires after **30 days** (for permanent free Postgres, swap `DATABASE_URL` to Neon or Supabase Free).
+- **Ephemeral Disk:** Local uploaded files reset on redeploy/restart. Set `STORAGE_BACKEND=r2` with Cloudflare R2 (10 GB free) to keep invoice PDFs/images permanently.
 
 ## Step-by-Step Deployment
 
