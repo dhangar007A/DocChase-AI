@@ -11,6 +11,13 @@ import type {
   UserOut,
 } from '../types'
 
+const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+
+export function resolveFileUrl(url: string): string {
+  if (!url || /^https?:\/\//i.test(url)) return url
+  return `${API_BASE}${url.startsWith('/') ? '' : '/'}${url}`
+}
+
 const TOKEN_KEY = 'docchase_token'
 const FIRM_KEY = 'docchase_firm_name'
 const USER_KEY = 'docchase_user_name'
@@ -49,7 +56,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.set('Content-Type', 'application/json')
   }
 
-  const resp = await fetch(path, { ...init, headers })
+  const resp = await fetch(`${API_BASE}${path}`, { ...init, headers })
 
   if (resp.status === 401 && !path.startsWith('/api/auth/login') && !path.startsWith('/api/auth/register')) {
     clearAuthSession()
@@ -172,7 +179,7 @@ export const api = {
       format,
       verified_only: String(verifiedOnly),
     })
-    const resp = await fetch(`/api/clients/${clientId}/export?${qs.toString()}`, {
+    const resp = await fetch(`${API_BASE}/api/clients/${clientId}/export?${qs.toString()}`, {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     })
     if (!resp.ok) {

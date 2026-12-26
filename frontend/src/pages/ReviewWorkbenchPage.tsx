@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, ChevronLeft, ChevronRight, Trash2 } from 'lucide-react'
-import { api } from '../api/client'
+import { api, resolveFileUrl } from '../api/client'
 import { InvoiceViewer } from '../components/InvoiceViewer'
 import { StatusPill, ValidationBadgeList } from '../components/ValidationBadge'
 import { formatINR, getPreviousFilingMonth, getRecentMonths } from '../utils/format'
@@ -227,7 +227,7 @@ export function ReviewWorkbenchPage() {
           {/* Left Pane (55% ≈ 7/12): Document Viewer */}
           <div className="h-[520px] lg:col-span-7 lg:h-full">
             <InvoiceViewer
-              url={current.presigned_url}
+              url={resolveFileUrl(current.presigned_url)}
               mimeType={current.mime_type}
               filename={current.original_filename}
             />
