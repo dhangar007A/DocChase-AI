@@ -152,11 +152,20 @@ async def import_clients_csv(
 
     for row_num, raw_row in enumerate(reader, start=2):
         row = {(k or "").strip().lower(): (v or "").strip() for k, v in raw_row.items()}
-        business_name = row.get("business_name", "")
+        business_name = row.get("business_name", "")[:200]
         if not business_name:
             skipped += 1
             errors.append(f"Row {row_num}: missing business_name")
             continue
+
+        raw_gstin = normalize_gstin(row.get("gstin")) or None
+        if raw_gstin and len(raw_gstin) > 15:
+            skipped += 1
+            errors.append(f"Row {row_num}: GSTIN exceeds 15 characters ({raw_gstin})")
+            continue
+
+        contact_name = (row.get("contact_name") or "")[:150] or None
+        contact_phone = (row.get("contact_phone") or "")[:20] or None
 
         filing_cycle = row.get("filing_cycle", "monthly").lower()
         if filing_cycle not in {"monthly", "quarterly"}:
@@ -165,9 +174,9 @@ async def import_clients_csv(
         client = Client(
             firm_id=current_user.firm_id,
             business_name=business_name,
-            gstin=normalize_gstin(row.get("gstin")) or None,
-            contact_name=row.get("contact_name") or None,
-            contact_phone=row.get("contact_phone") or None,
+            gstin=raw_gstin,
+            contact_name=contact_name,
+            contact_phone=contact_phone,
             filing_cycle=filing_cycle,
             magic_token=generate_magic_token(),
             chase_enabled=True,

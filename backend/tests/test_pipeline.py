@@ -150,6 +150,7 @@ def test_magic_upload_end_to_end_flags_and_duplicates(client: TestClient):
     assert by_name["spoofed.pdf"]["status"] == "UNSUPPORTED_FILE"
 
     # Re-uploading the exact same filename triggers duplicate detection
+    # and MUST NOT inflate dashboard uploaded_count
     dup_resp = client.post(
         f"/api/intake/magic/{magic_token}",
         data={"filing_month": "2026-11"},
@@ -158,6 +159,7 @@ def test_magic_upload_end_to_end_flags_and_duplicates(client: TestClient):
     assert dup_resp.status_code == 201
     assert dup_resp.json()["duplicate_count"] == 1
     assert dup_resp.json()["results"][0]["status"] == "DUPLICATE_SKIPPED"
+    assert dup_resp.json()["results"][0]["document_id"] is None
 
 
 def test_local_signed_url_access_control(client: TestClient):

@@ -1,11 +1,87 @@
 import { useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CheckCircle2, FileCheck2, UploadCloud } from 'lucide-react'
+import { CheckCircle2, FileCheck2, Sparkles, UploadCloud, X } from 'lucide-react'
 import { api } from '../api/client'
 import { StatusPill } from '../components/ValidationBadge'
 import { getPreviousFilingMonth, getRecentMonths } from '../utils/format'
 import type { MagicUploadResponse } from '../types'
+
+async function generateSampleInvoiceFile(kind: 'clean' | 'mismatch' | 'badgstin'): Promise<File> {
+  const canvas = document.createElement('canvas')
+  canvas.width = 900
+  canvas.height = 620
+  const ctx = canvas.getContext('2d')!
+
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.fillStyle = '#1E3A8A'
+  ctx.fillRect(0, 0, canvas.width, 82)
+
+  ctx.fillStyle = '#ffffff'
+  ctx.font = 'bold 28px sans-serif'
+  ctx.fillText('TAX INVOICE (DEMO SAMPLE)', 36, 50)
+
+  const supplier =
+    kind === 'mismatch'
+      ? 'Bharat Steel Works'
+      : kind === 'badgstin'
+        ? 'Metro Packaging Co'
+        : 'Apex Industrial Supplies Pvt Ltd'
+  const gstin = kind === 'badgstin' ? '27AABCU9603R1Z0' : '27AABCU9603R1ZM'
+  const total = kind === 'mismatch' ? '11,850.00' : kind === 'badgstin' ? '2,360.00' : '11,800.00'
+  const taxable = kind === 'badgstin' ? '2,000.00' : '10,000.00'
+  const tax = kind === 'badgstin' ? '180.00' : '900.00'
+
+  ctx.fillStyle = '#0f172a'
+  ctx.font = 'bold 22px sans-serif'
+  ctx.fillText(supplier, 36, 132)
+  ctx.font = '16px monospace'
+  ctx.fillStyle = '#475569'
+  ctx.fillText(`GSTIN: ${gstin}`, 36, 162)
+  ctx.fillText(`Invoice Date: 2026-12-14`, 36, 190)
+
+  ctx.strokeStyle = '#cbd5e1'
+  ctx.strokeRect(36, 230, 828, 250)
+  ctx.fillStyle = '#f1f5f9'
+  ctx.fillRect(36, 230, 828, 46)
+
+  ctx.fillStyle = '#0f172a'
+  ctx.font = 'bold 16px sans-serif'
+  ctx.fillText('Description', 56, 260)
+  ctx.fillText('Amount (INR)', 700, 260)
+
+  const rows: [string, string][] = [
+    ['Taxable Value', `₹ ${taxable}`],
+    ['CGST (9%)', `₹ ${tax}`],
+    ['SGST (9%)', `₹ ${tax}`],
+    ['IGST (0%)', '₹ 0.00'],
+  ]
+  ctx.font = '16px monospace'
+  rows.forEach(([label, val], idx) => {
+    const y = 315 + idx * 40
+    ctx.fillStyle = '#334155'
+    ctx.fillText(label, 56, y)
+    ctx.fillText(val, 700, y)
+  })
+
+  ctx.fillStyle = kind === 'mismatch' ? '#FEF3C7' : '#E0E7FF'
+  ctx.fillRect(36, 505, 828, 60)
+  ctx.fillStyle = '#0f172a'
+  ctx.font = 'bold 22px monospace'
+  ctx.fillText('GRAND TOTAL', 56, 543)
+  ctx.fillText(`₹ ${total}`, 680, 543)
+
+  const blob = await new Promise<Blob>((resolve) => canvas.toBlob((b) => resolve(b!), 'image/png'))
+  const suffix = Math.random().toString(36).slice(2, 6)
+  const filename =
+    kind === 'mismatch'
+      ? `sample_mismatch_${suffix}.png`
+      : kind === 'badgstin'
+        ? `sample_badgstin_${suffix}.png`
+        : `sample_clean_${suffix}.png`
+  return new File([blob], filename, { type: 'image/png' })
+}
 
 export function MagicUploadPage() {
   const { magicToken = '' } = useParams()
@@ -26,8 +102,24 @@ export function MagicUploadPage() {
 
   const addFiles = (files: FileList | null) => {
     if (!files) return
-    const next = [...selectedFiles, ...Array.from(files)].slice(0, 20)
-    setSelectedFiles(next)
+    const incoming = Array.from(files)
+    const combined = [...selectedFiles, ...incoming]
+    if (combined.length > 20) {
+      setError('Maximum 20 files allowed per batch. Extra files were ignored.')
+    } else {
+      setError(null)
+    }
+    setSelectedFiles(combined.slice(0, 20))
+  }
+
+  const addSample = async (kind: 'clean' | 'mismatch' | 'badgstin') => {
+    if (selectedFiles.length >= 20) {
+      setError('Maximum 20 files allowed per batch.')
+      return
+    }
+    const file = await generateSampleInvoiceFile(kind)
+    setError(null)
+    setSelectedFiles((prev) => [...prev, file])
   }
 
   const handleUpload = async () => {
@@ -80,7 +172,11 @@ export function MagicUploadPage() {
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 p-3">
             <div className="text-xs text-slate-600">
-              {info.client_gstin ? <span className="font-mono font-semibold">GSTIN: {info.client_gstin}</span> : 'No login required.'}
+              {info.client_gstin ? (
+                <span className="font-mono font-semibold">GSTIN: {info.client_gstin}</span>
+              ) : (
+                'No login required.'
+              )}
             </div>
             <div className="flex items-center gap-2">
               <label className="text-xs font-semibold text-slate-600">Filing Month:</label>
@@ -130,6 +226,36 @@ export function MagicUploadPage() {
             />
           </div>
 
+          {/* Demo Sample Generators for easy evaluation */}
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2">
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-slate-600">
+              <Sparkles className="h-3.5 w-3.5 text-brand" /> Try demo sample:
+            </span>
+            <button
+              type="button"
+              onClick={() => addSample('clean')}
+              className="rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-medium text-emerald-700 hover:bg-emerald-100"
+            >
+              + Clean Bill
+            </button>
+            <button
+              type="button"
+              onClick={() => addSample('mismatch')}
+              className="rounded-md border border-amber-200 bg-amber-50 px-2.5 py-1 text-xs font-medium text-amber-800 hover:bg-amber-100"
+            >
+              + ₹50 Mismatch
+            </button>
+            <button
+              type="button"
+              onClick={() => addSample('badgstin')}
+              className="rounded-md border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-medium text-rose-700 hover:bg-rose-100"
+            >
+              + Invalid GSTIN
+            </button>
+          </div>
+
+          {error && <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>}
+
           {selectedFiles.length > 0 && (
             <div className="mt-5 space-y-2">
               <div className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -139,12 +265,20 @@ export function MagicUploadPage() {
                 {selectedFiles.map((f, idx) => (
                   <li key={`${f.name}-${idx}`} className="flex items-center justify-between px-3 py-2 text-xs">
                     <span className="truncate pr-3 font-medium text-slate-700">{f.name}</span>
-                    <span className="shrink-0 text-slate-400">{(f.size / 1024).toFixed(0)} KB</span>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-slate-400">{(f.size / 1024).toFixed(0)} KB</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedFiles((prev) => prev.filter((_, i) => i !== idx))}
+                        className="rounded p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                        aria-label={`Remove ${f.name}`}
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </li>
                 ))}
               </ul>
-
-              {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">{error}</p>}
 
               <button
                 type="button"
@@ -172,6 +306,9 @@ export function MagicUploadPage() {
                 <li key={`${r.filename}-${i}`} className="flex items-center justify-between py-2.5 text-sm">
                   <div className="min-w-0 pr-3">
                     <div className="truncate font-medium text-slate-800">{r.filename}</div>
+                    {r.validation_flags.length > 0 && (
+                      <div className="mt-0.5 text-xs text-amber-700">{r.validation_flags.join(', ')}</div>
+                    )}
                     {r.detail && <div className="text-xs text-slate-500">{r.detail}</div>}
                   </div>
                   <StatusPill status={r.status} />

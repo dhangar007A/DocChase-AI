@@ -273,4 +273,7 @@ def delete_invoice(
     db.commit()
 
     if storage_key:
-        storage.delete_object(storage_key)
+        try:
+            storage.delete_object(storage_key)
+        except Exception:
+            pass

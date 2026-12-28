@@ -1,15 +1,21 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, ExternalLink, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
+import { Check, Copy, Download, ExternalLink, Plus, RefreshCw, Trash2, Upload, X } from 'lucide-react'
 import { api } from '../api/client'
-import { buildMagicUrl } from '../utils/format'
+import { buildMagicUrl, copyTextToClipboard } from '../utils/format'
+
+const SAMPLE_CSV = [
+  'business_name,gstin,contact_name,contact_phone,filing_cycle',
+  'Shree Ganesh Hardware,27AABCU9603R1ZM,Suresh Patel,+919820000001,monthly',
+  'Kaveri Textiles Pvt Ltd,29AAACB1234F1Z1,Anita Rao,+919820000002,quarterly',
+].join('\n')
 
 export function ClientsPage() {
   const qc = useQueryClient()
   const fileRef = useRef<HTMLInputElement | null>(null)
   const [showAdd, setShowAdd] = useState(false)
   const [copiedId, setCopiedId] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [banner, setBanner] = useState<{ kind: 'success' | 'error'; text: string } | null>(null)
 
   const [form, setForm] = useState({
     business_name: '',
@@ -25,6 +31,13 @@ export function ClientsPage() {
     queryFn: api.listClients,
   })
 
+  const onError = (err: unknown) => {
+    setBanner({
+      kind: 'error',
+      text: err instanceof Error ? err.message : 'Something went wrong',
+    })
+  }
+
   const createMutation = useMutation({
     mutationFn: () =>
       api.createClient({
@@ -35,9 +48,11 @@ export function ClientsPage() {
         filing_cycle: form.filing_cycle,
         chase_enabled: form.chase_enabled,
       }),
-    onSuccess: () => {
+    onSuccess: (created) => {
       qc.invalidateQueries({ queryKey: ['clients'] })
+      qc.invalidateQueries({ queryKey: ['dashboard-summary'] })
       setShowAdd(false)
+      setBanner({ kind: 'success', text: `Added ${created.business_name}.` })
       setForm({
         business_name: '',
         gstin: '',
@@ -47,36 +62,68 @@ export function ClientsPage() {
         chase_enabled: true,
       })
     },
+    onError,
   })
 
   const toggleChaseMutation = useMutation({
     mutationFn: ({ id, enabled }: { id: string; enabled: boolean }) =>
       api.updateClient(id, { chase_enabled: enabled }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['clients'] }),
+    onError,
   })
 
   const rotateMutation = useMutation({
     mutationFn: (id: string) => api.rotateMagicLink(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['clients'] }),
+    onSuccess: (updated) => {
+      qc.invalidateQueries({ queryKey: ['clients'] })
+      setBanner({ kind: 'success', text: `Rotated magic link for ${updated.business_name}.` })
+    },
+    onError,
   })
 
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deleteClient(id),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['clients'] }),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['clients'] })
+      qc.invalidateQueries({ queryKey: ['dashboard-summary'] })
+    },
+    onError,
   })
 
   const importMutation = useMutation({
     mutationFn: (file: File) => api.importClientsCsv(file),
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ['clients'] })
-      setNotice(`Imported ${res.created_count} client(s). Skipped: ${res.skipped_count}.`)
+      qc.invalidateQueries({ queryKey: ['dashboard-summary'] })
+      const errNote = res.errors.length > 0 ? ` (${res.errors.join('; ')})` : ''
+      setBanner({
+        kind: res.created_count > 0 ? 'success' : 'error',
+        text: `Imported ${res.created_count} client(s). Skipped: ${res.skipped_count}.${errNote}`,
+      })
     },
+    onError,
   })
 
   const copyLink = async (id: string, token: string) => {
-    await navigator.clipboard.writeText(buildMagicUrl(token))
-    setCopiedId(id)
-    setTimeout(() => setCopiedId(null), 2000)
+    const ok = await copyTextToClipboard(buildMagicUrl(token))
+    if (ok) {
+      setCopiedId(id)
+      setTimeout(() => setCopiedId(null), 2000)
+    } else {
+      setBanner({ kind: 'error', text: 'Failed to copy link to clipboard.' })
+    }
+  }
+
+  const downloadSampleCsv = () => {
+    const blob = new Blob([SAMPLE_CSV], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'docchase_sample_clients.csv'
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
   }
 
   return (
@@ -87,7 +134,14 @@ export function ClientsPage() {
           <p className="text-sm text-slate-500">Manage SMB clients, WhatsApp chase preferences, and magic upload links.</p>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={downloadSampleCsv}
+            className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-600 hover:bg-slate-50"
+          >
+            <Download className="h-3.5 w-3.5" /> Sample CSV
+          </button>
           <input
             ref={fileRef}
             type="file"
@@ -101,14 +155,18 @@ export function ClientsPage() {
           />
           <button
             type="button"
+            disabled={importMutation.isPending}
             onClick={() => fileRef.current?.click()}
-            className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60"
           >
-            <Upload className="h-4 w-4" /> Import CSV
+            <Upload className="h-4 w-4" /> {importMutation.isPending ? 'Importing...' : 'Import CSV'}
           </button>
           <button
             type="button"
-            onClick={() => setShowAdd(true)}
+            onClick={() => {
+              setBanner(null)
+              setShowAdd(true)
+            }}
             className="flex items-center gap-1.5 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white hover:bg-brand-dark"
           >
             <Plus className="h-4 w-4" /> Add Client
@@ -116,10 +174,16 @@ export function ClientsPage() {
         </div>
       </div>
 
-      {notice && (
-        <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-800">
-          <span>{notice}</span>
-          <button onClick={() => setNotice(null)} className="text-xs font-semibold underline">
+      {banner && (
+        <div
+          className={`flex items-center justify-between rounded-lg border px-4 py-2.5 text-sm ${
+            banner.kind === 'error'
+              ? 'border-rose-200 bg-rose-50 text-rose-700'
+              : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+          }`}
+        >
+          <span>{banner.text}</span>
+          <button onClick={() => setBanner(null)} className="text-xs font-semibold underline">
             Dismiss
           </button>
         </div>
@@ -130,7 +194,11 @@ export function ClientsPage() {
           <div className="p-8 text-center text-sm text-slate-500">Loading clients...</div>
         ) : clients.length === 0 ? (
           <div className="p-10 text-center text-sm text-slate-500">
-            No clients yet. Click <strong>Add Client</strong> or import a CSV (`business_name,gstin,contact_name,contact_phone,filing_cycle`).
+            No clients yet. Click <strong>Add Client</strong> or import a CSV with columns{' '}
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs text-slate-700">
+              business_name,gstin,contact_name,contact_phone,filing_cycle
+            </code>
+            .
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -242,10 +310,11 @@ export function ClientsPage() {
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-semibold text-slate-600">GSTIN</label>
+                <label className="mb-1 block text-xs font-semibold text-slate-600">GSTIN (15 chars)</label>
                 <input
+                  maxLength={15}
                   value={form.gstin}
-                  onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })}
+                  onChange={(e) => setForm({ ...form, gstin: e.target.value.replace(/\s+/g, '').toUpperCase() })}
                   placeholder="27AABCU9603R1ZM"
                   className="w-full rounded-lg border border-slate-300 px-3 py-2 font-mono text-sm uppercase focus:border-brand focus:outline-none"
                 />
@@ -280,6 +349,11 @@ export function ClientsPage() {
                   <option value="quarterly">Quarterly</option>
                 </select>
               </div>
+              {createMutation.isError && (
+                <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
+                  {createMutation.error instanceof Error ? createMutation.error.message : 'Failed to create client'}
+                </div>
+              )}
               <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"

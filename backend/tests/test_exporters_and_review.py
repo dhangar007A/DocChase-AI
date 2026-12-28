@@ -186,3 +186,41 @@ def test_review_queue_verify_delete_and_exports(client: TestClient):
     del_resp = client.delete(f"/api/invoices/{flagged_item['id']}", headers=hdr_a)
     assert del_resp.status_code == 204
     assert client.get("/api/review-queue?month=2026-11", headers=hdr_a).json()["total"] == 1
+
+
+def test_empty_excel_export_has_no_circular_ref_and_tally_round_off(client: TestClient):
+    hdr = _register_firm(client, "EdgeCase CA", "edge@ca.in")
+    cli = client.post(
+        "/api/clients",
+        headers=hdr,
+        json={"business_name": "Zero Bills Co", "gstin": "27AABCU9603R1ZM"},
+    ).json()
+
+    # Empty month Excel export must NOT emit =SUM(F2:F2) circular reference
+    empty_xlsx = client.get(
+        f"/api/clients/{cli['id']}/export?month=2026-10&format=xlsx",
+        headers=hdr,
+    )
+    assert empty_xlsx.status_code == 200
+    wb = load_workbook(io.BytesIO(empty_xlsx.content), data_only=False)
+    ws = wb["GSTR_Invoices"]
+    for col in ("F", "G", "H", "I", "J"):
+        assert ws[f"{col}2"].value == 0.0
+
+    # Tally XML with a ₹50 mismatch must auto-balance via Round Off ledger
+    client.post(
+        f"/api/intake/magic/{cli['magic_token']}",
+        data={"filing_month": "2026-11"},
+        files=[("files", ("mismatch_bill.pdf", _make_pdf_bytes(), "application/pdf"))],
+    )
+    xml_resp = client.get(
+        f"/api/clients/{cli['id']}/export?month=2026-11&format=tally_xml",
+        headers=hdr,
+    )
+    assert xml_resp.status_code == 200
+    root = ET.fromstring(xml_resp.content)
+    entries = root.findall(".//VOUCHER/ALLLEDGERENTRIES.LIST")
+    ledger_names = [e.find("LEDGERNAME").text for e in entries]
+    assert "Round Off" in ledger_names
+    total_signed = sum(float(e.find("AMOUNT").text) for e in entries)
+    assert abs(total_signed) < 0.01

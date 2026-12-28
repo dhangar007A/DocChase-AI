@@ -130,7 +130,8 @@ def build_excel_workbook(
         if total_count > 0:
             cell.value = f"=SUM({col_letter}2:{col_letter}{data_end_row})"
         else:
-            cell.value = f"=SUM({col_letter}2:{col_letter}2)"
+            # Avoid circular reference =SUM(F2:F2) inside row 2 when no invoices exist
+            cell.value = 0.0
         cell.font = TOTAL_FONT
         cell.number_format = INR_FORMAT
         cell.alignment = Alignment(horizontal="right")

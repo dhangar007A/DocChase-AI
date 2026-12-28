@@ -156,6 +156,7 @@ def test_client_csv_bulk_import(client: TestClient):
         "business_name,gstin,contact_name,contact_phone,filing_cycle\n"
         "Shree Ganesh Hardware,27aabcu9603r1zm,Suresh,+919800000001,monthly\n"
         ",27aabcu9603r1zm,NoName,+919800000002,monthly\n"
+        "Bad GSTIN Corp,INVALIDGSTINTOOLONG123,Bob,+919800000004,monthly\n"
         "Kaveri Textiles,29aaacb1234f1z1,Anita,+919800000003,quarterly\n"
     )
     resp = client.post(
@@ -166,6 +167,6 @@ def test_client_csv_bulk_import(client: TestClient):
     assert resp.status_code == 201, resp.text
     body = resp.json()
     assert body["created_count"] == 2
-    assert body["skipped_count"] == 1
-    assert len(body["errors"]) == 1
+    assert body["skipped_count"] == 2
+    assert len(body["errors"]) == 2
     assert len(body["clients"]) == 2

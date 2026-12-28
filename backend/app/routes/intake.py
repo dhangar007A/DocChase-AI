@@ -96,13 +96,21 @@ async def magic_upload(
 
         doc, invoice, is_duplicate = process_document(db, doc, raw_bytes=raw_bytes)
         if is_duplicate:
+            dup_detail = doc.error_message
+            dup_storage_key = doc.storage_key
+            db.delete(doc)
+            db.commit()
+            try:
+                storage.delete_object(dup_storage_key)
+            except Exception:
+                pass
             duplicates += 1
             results.append(
                 MagicUploadFileResult(
                     filename=filename,
-                    document_id=doc.id,
+                    document_id=None,
                     status="DUPLICATE_SKIPPED",
-                    detail=doc.error_message,
+                    detail=dup_detail,
                 )
             )
             continue
@@ -147,4 +155,8 @@ def serve_local_signed_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
 
     mime_type = storage.detect_mime_from_magic_bytes(data) or "application/octet-stream"
-    return Response(content=data, media_type=mime_type)
+    return Response(
+        content=data,
+        media_type=mime_type,
+        headers={"Content-Disposition": "inline"},
+    )

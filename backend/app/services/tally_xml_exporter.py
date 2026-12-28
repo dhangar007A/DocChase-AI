@@ -92,4 +92,15 @@ def build_tally_purchase_xml(
         if igst > 0:
             _add_ledger_entry(voucher, "Input IGST", igst, is_deemed_positive=True)
 
+        # Balance any rounding / total difference via Round Off ledger
+        line_sum = taxable + cgst + sgst + igst
+        round_off = (grand_total - line_sum).quantize(Decimal("0.01"))
+        if round_off != Decimal("0.00"):
+            _add_ledger_entry(
+                voucher,
+                "Round Off",
+                abs(round_off),
+                is_deemed_positive=(round_off > 0),
+            )
+
     return b'<?xml version="1.0" encoding="utf-8"?>\n' + tostring(envelope, encoding="utf-8")

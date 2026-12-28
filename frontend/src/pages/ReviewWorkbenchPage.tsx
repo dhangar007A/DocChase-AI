@@ -95,9 +95,12 @@ export function ReviewWorkbenchPage() {
     onSuccess: (updated) => {
       setFeedback(`Verified ${updated.invoice_no || 'invoice'}.`)
       setTimeout(() => setFeedback(null), 2500)
+      // When filtered to FLAGGED or EXTRACTED, verifying removes the item from the list
+      // so keeping activeIndex naturally lands on the next unverified invoice.
+      const removedByFilter = statusFilter === 'FLAGGED' || statusFilter === 'EXTRACTED'
       qc.invalidateQueries({ queryKey: ['review-queue'] })
       qc.invalidateQueries({ queryKey: ['dashboard-summary'] })
-      if (activeIndex < items.length - 1) {
+      if (!removedByFilter && activeIndex < items.length - 1) {
         setActiveIndex((i) => i + 1)
       }
     },
@@ -252,12 +255,13 @@ export function ReviewWorkbenchPage() {
 
               <button
                 type="button"
+                disabled={deleteMutation.isPending}
                 onClick={() => {
                   if (confirm('Delete this invoice upload permanently?')) {
                     deleteMutation.mutate(current.id)
                   }
                 }}
-                className="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50"
+                className="rounded-lg border border-rose-200 p-2 text-rose-600 hover:bg-rose-50 disabled:opacity-50"
                 title="Delete accidental / non-invoice upload"
               >
                 <Trash2 className="h-4 w-4" />
@@ -284,7 +288,8 @@ export function ReviewWorkbenchPage() {
                 label="Supplier GSTIN (15-char)"
                 value={form.supplier_gstin}
                 mono
-                onChange={(v) => setForm({ ...form, supplier_gstin: v.toUpperCase() })}
+                maxLength={15}
+                onChange={(v) => setForm({ ...form, supplier_gstin: v.replace(/\s+/g, '').toUpperCase() })}
               />
               <div className="grid grid-cols-2 gap-3">
                 <Field
@@ -338,9 +343,13 @@ export function ReviewWorkbenchPage() {
                 )}
               </div>
 
-              {verifyMutation.isError && (
+              {(verifyMutation.isError || deleteMutation.isError) && (
                 <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-700">
-                  {verifyMutation.error instanceof Error ? verifyMutation.error.message : 'Verification failed'}
+                  {verifyMutation.error instanceof Error
+                    ? verifyMutation.error.message
+                    : deleteMutation.error instanceof Error
+                      ? deleteMutation.error.message
+                      : 'Action failed'}
                 </div>
               )}
 
@@ -371,17 +380,20 @@ function Field({
   value,
   onChange,
   mono,
+  maxLength,
 }: {
   label: string
   value: string
   onChange: (v: string) => void
   mono?: boolean
+  maxLength?: number
 }) {
   return (
     <div>
       <label className="mb-1 block text-xs font-semibold text-slate-600">{label}</label>
       <input
         value={value}
+        maxLength={maxLength}
         onChange={(e) => onChange(e.target.value)}
         className={`w-full rounded-lg border border-slate-300 px-3 py-1.5 text-sm focus:border-brand focus:outline-none ${
           mono ? 'font-mono uppercase' : ''

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { FileCheck2 } from 'lucide-react'
 import { api, setAuthSession } from '../api/client'
@@ -11,7 +11,17 @@ export function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [loading, setLoading] = useState(false)
+  const [slowHint, setSlowHint] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!loading) {
+      setSlowHint(false)
+      return
+    }
+    const timer = window.setTimeout(() => setSlowHint(true), 3000)
+    return () => window.clearTimeout(timer)
+  }, [loading])
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -119,6 +129,11 @@ export function LoginPage() {
           </div>
 
           {error && <div className="rounded-lg bg-rose-50 px-3 py-2 text-xs font-medium text-rose-700">{error}</div>}
+          {slowHint && (
+            <div className="rounded-lg bg-sky-50 px-3 py-2 text-xs text-sky-700">
+              Waking up the free-tier server (first request after inactivity can take ~30–45s)...
+            </div>
+          )}
 
           <button
             type="submit"

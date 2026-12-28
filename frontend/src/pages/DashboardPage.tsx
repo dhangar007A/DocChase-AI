@@ -13,15 +13,21 @@ import {
 } from 'lucide-react'
 import { api } from '../api/client'
 import { ExportModal } from '../components/ExportModal'
-import { buildMagicUrl, getPreviousFilingMonth, getRecentMonths } from '../utils/format'
+import {
+  buildMagicUrl,
+  copyTextToClipboard,
+  getPreviousFilingMonth,
+  getRecentMonths,
+} from '../utils/format'
 
 export function DashboardPage() {
   const navigate = useNavigate()
   const qc = useQueryClient()
   const [month, setMonth] = useState(getPreviousFilingMonth())
+  const [reminderDay, setReminderDay] = useState<1 | 5 | 8>(1)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [exportTarget, setExportTarget] = useState<{ id: string; name: string } | null>(null)
-  const [chaseBanner, setChaseBanner] = useState<string | null>(null)
+  const [chaseBanner, setChaseBanner] = useState<{ kind: 'info' | 'error'; text: string } | null>(null)
 
   const { data, isLoading, error } = useQuery({
     queryKey: ['dashboard-summary', month],
@@ -30,19 +36,30 @@ export function DashboardPage() {
 
   const chaseMutation = useMutation({
     mutationFn: (clientIds?: string[]) =>
-      api.triggerChase({ filing_month: month, reminder_day: 1, client_ids: clientIds }),
+      api.triggerChase({ filing_month: month, reminder_day: reminderDay, client_ids: clientIds }),
     onSuccess: (res) => {
-      setChaseBanner(
-        `Chase complete: ${res.sent_count} sent, ${res.skipped_uploaded} already uploaded, ${res.skipped_already_chased} already reminded today.`,
-      )
+      setChaseBanner({
+        kind: 'info',
+        text: `Day ${res.reminder_day} chase complete: ${res.sent_count} sent, ${res.skipped_uploaded} already uploaded, ${res.skipped_already_chased} already reminded for Day ${res.reminder_day}.`,
+      })
       qc.invalidateQueries({ queryKey: ['dashboard-summary', month] })
+    },
+    onError: (err) => {
+      setChaseBanner({
+        kind: 'error',
+        text: err instanceof Error ? err.message : 'Failed to trigger reminders',
+      })
     },
   })
 
   const copyMagicLink = async (clientId: string, token: string) => {
-    await navigator.clipboard.writeText(buildMagicUrl(token))
-    setCopiedId(clientId)
-    setTimeout(() => setCopiedId(null), 2000)
+    const ok = await copyTextToClipboard(buildMagicUrl(token))
+    if (ok) {
+      setCopiedId(clientId)
+      setTimeout(() => setCopiedId(null), 2000)
+    } else {
+      setChaseBanner({ kind: 'error', text: 'Could not copy link automatically. Open Clients page to copy it.' })
+    }
   }
 
   return (
@@ -53,7 +70,7 @@ export function DashboardPage() {
           <p className="text-sm text-slate-500">Track client uploads, flagged GST bills, and one-click exports.</p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           <select
             value={month}
             onChange={(e) => setMonth(e.target.value)}
@@ -64,6 +81,17 @@ export function DashboardPage() {
                 Filing: {m}
               </option>
             ))}
+          </select>
+
+          <select
+            value={reminderDay}
+            onChange={(e) => setReminderDay(Number(e.target.value) as 1 | 5 | 8)}
+            aria-label="Reminder Day"
+            className="rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm font-medium text-slate-700 shadow-sm focus:border-brand focus:outline-none"
+          >
+            <option value={1}>Day 1</option>
+            <option value={5}>Day 5</option>
+            <option value={8}>Day 8</option>
           </select>
 
           <button
@@ -79,8 +107,14 @@ export function DashboardPage() {
       </div>
 
       {chaseBanner && (
-        <div className="flex items-center justify-between rounded-lg border border-sky-200 bg-sky-50 px-4 py-2.5 text-sm text-sky-800">
-          <span>{chaseBanner}</span>
+        <div
+          className={`flex items-center justify-between rounded-lg border px-4 py-2.5 text-sm ${
+            chaseBanner.kind === 'error'
+              ? 'border-rose-200 bg-rose-50 text-rose-700'
+              : 'border-sky-200 bg-sky-50 text-sky-800'
+          }`}
+        >
+          <span>{chaseBanner.text}</span>
           <button onClick={() => setChaseBanner(null)} className="text-xs font-semibold underline">
             Dismiss
           </button>

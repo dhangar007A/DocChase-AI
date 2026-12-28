@@ -62,7 +62,10 @@ async def receive_whatsapp_webhook(request: Request, db: Session = Depends(get_d
     if not verify_meta_signature(raw_body, signature, settings.META_APP_SECRET):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid webhook signature")
 
-    payload = await request.json()
+    try:
+        payload = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid JSON payload")
     queued = 0
     duplicates = 0
     ignored = 0
