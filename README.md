@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/images/hero-banner.jpg" alt="DocChase AI — AI-Powered GST Invoice Automation for Indian CA Firms" width="100%" />
+</p>
+
 # DocChase AI
 
 > **B2B AI Workflow Automation & Micro-SaaS for Indian Chartered Accountant (CA) Firms**
@@ -16,6 +20,24 @@
 > **Try it in 60 seconds:** Open [docchase-web.onrender.com](https://docchase-web.onrender.com) → **Register Firm** → add a client in **Clients** → open its **Magic Link** → click **`+ Clean Bill`**, **`+ ₹50 Mismatch`**, or **`+ Invalid GSTIN`** to generate demo invoices → upload → inspect flagged bills in **Review Queue** (press `Ctrl+Enter` to verify & advance) → export **Excel (`.xlsx`)** or **Tally Prime XML**.
 >
 > *Note: Hosted on Render's free tier — the API sleeps after 15 minutes of inactivity (~30–45s wake-up on the first request). Live demo runs in `MOCK_EXTRACTION` mode so anyone can test end-to-end without API keys.*
+
+---
+
+## Product Preview
+
+<p align="center">
+  <img src="docs/images/workbench-showcase.jpg" alt="DocChase AI Split-Screen Review Workbench and Client Chase Dashboard" width="100%" />
+</p>
+
+*Concept illustration of the Split-Screen Review Workbench (zoomable/rotatable invoice viewer beside editable GST fields with amber mismatch flags and `Ctrl+Enter` verification) alongside client progress tracking and one-click Excel/Tally exports.*
+
+---
+
+## Architecture & Data Flow
+
+<p align="center">
+  <img src="docs/images/architecture-flow.jpg" alt="DocChase AI End-to-End Architecture and Data Flow" width="100%" />
+</p>
 
 ---
 
